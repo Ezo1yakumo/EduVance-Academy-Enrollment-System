@@ -12,11 +12,10 @@ namespace Login_UI
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            Application.Run(new LoginForm());
-
             try
             {
                 DatabaseInitializer.Initialize();
+                StudentDatabaseMigrations.Apply();
             }
             catch (Exception ex)
             {
@@ -29,6 +28,7 @@ namespace Login_UI
                 return;
             }
 
+            Application.Run(new LoginForm());
         }
     }
 }

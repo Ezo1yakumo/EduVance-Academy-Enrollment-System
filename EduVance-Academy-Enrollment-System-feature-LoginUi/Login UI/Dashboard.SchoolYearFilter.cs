@@ -132,18 +132,21 @@ namespace Login_UI
                     // Count unique enrolled students, including pending enrollments.
                     // Count enrollment records and active sections for the selected school year.
                     using (SqlCommand command = new SqlCommand(@"
+                    
                     SELECT
                         COUNT(DISTINCT e.StudentID) AS TotalStudents,
                         COUNT(*) AS TotalEnrollments,
                         COUNT(DISTINCT CASE
-                            WHEN sec.IsActive = 1
-                            THEN e.SectionID
+                            WHEN sec.IsActive = 1 THEN e.SectionID
                         END) AS ActiveSections
                     FROM dbo.Enrollments e
+                    INNER JOIN dbo.Students s
+                        ON e.StudentID = s.StudentID
                     LEFT JOIN dbo.Sections sec
                         ON e.SectionID = sec.SectionID
-                    WHERE (@SchoolYear = '' OR e.SchoolYear = @SchoolYear);
-                    ",
+                    WHERE s.IsActive = 1
+                        AND (@SchoolYear = '' OR e.SchoolYear = @SchoolYear);
+                                        ",
                         connection))
                     {
                         command.Parameters.Add("@SchoolYear", SqlDbType.NVarChar, 30)
@@ -162,8 +165,8 @@ namespace Login_UI
                         }
                     }
 
-                    // The grid shows all enrollment statuses for the chosen year.
-                    // This keeps pending and rejected records visible with labels.
+                    // Show only active students for the selected school year.
+                    // Inactive students remain saved in the database.
                     using (SqlDataAdapter adapter = new SqlDataAdapter(@"
                         SELECT
                           e.EnrollmentID AS [Enrollment ID],
@@ -178,9 +181,11 @@ namespace Login_UI
                         INNER JOIN dbo.Students s
                           ON e.StudentID = s.StudentID
                         LEFT JOIN dbo.Sections sec
-                          ON e.SectionID = sec.SectionID
-                        WHERE (@SchoolYear = '' OR e.SchoolYear = @SchoolYear)
-                        ORDER BY e.EnrollmentDate DESC, e.EnrollmentID DESC;",
+                          ON e.SectionID = sec.SectionID       
+                        WHERE s.IsActive = 1
+                          AND (@SchoolYear = '' OR e.SchoolYear = @SchoolYear)
+                        ORDER BY e.EnrollmentDate DESC, e.EnrollmentID DESC;
+                        ",
                         connection))
                     {
                         adapter.SelectCommand.Parameters.Add(

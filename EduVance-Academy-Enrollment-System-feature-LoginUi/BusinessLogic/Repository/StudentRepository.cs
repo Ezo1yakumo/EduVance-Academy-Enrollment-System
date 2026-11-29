@@ -16,17 +16,19 @@ namespace EduVance.BusinessLogic.Repository
             this.connectionString = connectionString;
         }
 
-        public DataTable Search(string nameFilter, string idFilter)
+        public DataTable Search(string nameFilter, string idFilter, bool showInactive = false)
         {
             const string sql = @"
                 SELECT StudentID, FullName, Gender, DateOfBirth,
                        Address, ContactNumber, EmailAddress,
                        FirstName, LastName, StreetAddress, Barangay,
                        CityMunicipality, Province, PostalCode,
-                       GuardianName, GuardianRelationship, GuardianContactNumber
+                       GuardianName, GuardianRelationship, GuardianContactNumber,
+                       IsActive, StudentStatus, DeactivationReason, DeactivatedAt
                 FROM dbo.Students
                 WHERE (@Name = '' OR FullName LIKE '%' + @Name + '%')
                   AND (@ID = '' OR CONVERT(NVARCHAR(20), StudentID) = @ID)
+                  AND (@ShowInactive = 1 OR IsActive = 1)
                 ORDER BY StudentID DESC";
 
             using (SqlConnection connection = new SqlConnection(connectionString))
@@ -34,6 +36,7 @@ namespace EduVance.BusinessLogic.Repository
             {
                 adapter.SelectCommand.Parameters.Add("@Name", SqlDbType.NVarChar, 150).Value = nameFilter ?? "";
                 adapter.SelectCommand.Parameters.Add("@ID", SqlDbType.NVarChar, 20).Value = idFilter ?? "";
+                adapter.SelectCommand.Parameters.Add("@ShowInactive", SqlDbType.Bit).Value = showInactive;
                 DataTable table = new DataTable();
                 adapter.Fill(table);
                 return table;
@@ -94,6 +97,101 @@ namespace EduVance.BusinessLogic.Repository
         {
             command.Parameters.Add(name, SqlDbType.NVarChar, size).Value =
                 String.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value.Trim();
+        }
+
+
+        public bool HasLinkedRecords(int studentId)
+        {
+            const string sql = @"SELECT CASE WHEN
+                EXISTS (SELECT 1 FROM dbo.Enrollments WHERE StudentID = @ID)
+                OR EXISTS (SELECT 1 FROM dbo.StudentStatusHistory WHERE StudentID = @ID)
+                THEN 1 ELSE 0 END";
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            using (SqlCommand command = new SqlCommand(sql, connection))
+            {
+                command.Parameters.Add("@ID", SqlDbType.Int).Value = studentId;
+                connection.Open();
+                return Convert.ToInt32(command.ExecuteScalar()) == 1;
+            }
+        }
+
+        public int Deactivate(int studentId, string status, string reason, string actor)
+        {
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction())
+                {
+                    const string sql = @"UPDATE dbo.Students
+                        SET IsActive = 0,
+                            StudentStatus = @Status,
+                            DeactivationReason = @Reason,
+                            DeactivatedAt = SYSDATETIME()
+                        WHERE StudentID = @ID AND IsActive = 1";
+                    int affected;
+                    using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                    {
+                        command.Parameters.Add("@ID", SqlDbType.Int).Value = studentId;
+                        command.Parameters.Add("@Status", SqlDbType.NVarChar, 30).Value = status;
+                        command.Parameters.Add("@Reason", SqlDbType.NVarChar, 300).Value =
+                            String.IsNullOrWhiteSpace(reason) ? (object)DBNull.Value : reason;
+                        affected = command.ExecuteNonQuery();
+                    }
+                    if (affected == 1)
+                        InsertStatusHistory(connection, transaction, studentId,
+                            "Deactivated", status, reason, actor);
+                    transaction.Commit();
+                    return affected;
+                }
+            }
+        }
+
+        public int Reactivate(int studentId, string actor)
+        {
+            using (SqlConnection connection = new SqlConnection(connectionString))
+            {
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction())
+                {
+                    const string sql = @"UPDATE dbo.Students
+                        SET IsActive = 1,
+                            StudentStatus = N'Active',
+                            DeactivationReason = NULL,
+                            DeactivatedAt = NULL
+                        WHERE StudentID = @ID AND IsActive = 0";
+                    int affected;
+                    using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+                    {
+                        command.Parameters.Add("@ID", SqlDbType.Int).Value = studentId;
+                        affected = command.ExecuteNonQuery();
+                    }
+                    if (affected == 1)
+                        InsertStatusHistory(connection, transaction, studentId,
+                            "Reactivated", "Active", null, actor);
+                    transaction.Commit();
+                    return affected;
+                }
+            }
+        }
+
+        private static void InsertStatusHistory(SqlConnection connection,
+            SqlTransaction transaction, int studentId, string action,
+            string status, string reason, string actor)
+        {
+            const string sql = @"INSERT INTO dbo.StudentStatusHistory
+                (StudentID, ActionType, StudentStatus, Reason, ChangedBy)
+                VALUES (@ID, @Action, @Status, @Reason, @Actor)";
+            using (SqlCommand command = new SqlCommand(sql, connection, transaction))
+            {
+                command.Parameters.Add("@ID", SqlDbType.Int).Value = studentId;
+                command.Parameters.Add("@Action", SqlDbType.NVarChar, 20).Value = action;
+                command.Parameters.Add("@Status", SqlDbType.NVarChar, 30).Value = status;
+                command.Parameters.Add("@Reason", SqlDbType.NVarChar, 300).Value =
+                    String.IsNullOrWhiteSpace(reason) ? (object)DBNull.Value : reason;
+                command.Parameters.Add("@Actor", SqlDbType.NVarChar, 50).Value =
+                    String.IsNullOrWhiteSpace(actor) ? (object)DBNull.Value : actor;
+                command.ExecuteNonQuery();
+            }
         }
 
         public int Delete(int studentId)

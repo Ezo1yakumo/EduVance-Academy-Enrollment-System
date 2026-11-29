@@ -14,9 +14,9 @@ namespace EduVance.BusinessLogic.Controller
             repository = new StudentRepository(connectionString);
         }
 
-        public DataTable SearchStudents(string nameFilter, string idFilter)
+        public DataTable SearchStudents(string nameFilter, string idFilter, bool showInactive = false)
         {
-            return repository.Search((nameFilter ?? "").Trim(), (idFilter ?? "").Trim());
+            return repository.Search((nameFilter ?? "").Trim(), (idFilter ?? "").Trim(), showInactive);
         }
 
         public int SaveStudent(StudentRecord student)
@@ -77,6 +77,31 @@ namespace EduVance.BusinessLogic.Controller
             if (s.Province.Length > 0) parts.Add(s.Province);
             if (s.PostalCode.Length > 0) parts.Add(s.PostalCode);
             return String.Join(", ", parts.ToArray());
+        }
+
+
+        public bool HasLinkedRecords(int studentId)
+        {
+            if (studentId <= 0) throw new ArgumentException("Select a student first.");
+            return repository.HasLinkedRecords(studentId);
+        }
+
+        public int DeactivateStudent(int studentId, string status, string reason, string actor)
+        {
+            if (studentId <= 0) throw new ArgumentException("Select a student first.");
+            string[] allowed = { "Dropped Out", "Stopped Attending", "Transferred", "Other" };
+            if (Array.IndexOf(allowed, status) < 0)
+                throw new ArgumentException("Select a valid deactivation reason.");
+            reason = Trim(reason);
+            if (reason.Length > 300)
+                throw new ArgumentException("The explanation must be 300 characters or fewer.");
+            return repository.Deactivate(studentId, status, reason, Trim(actor));
+        }
+
+        public int ReactivateStudent(int studentId, string actor)
+        {
+            if (studentId <= 0) throw new ArgumentException("Select a student first.");
+            return repository.Reactivate(studentId, Trim(actor));
         }
 
         public int DeleteStudent(int studentId)

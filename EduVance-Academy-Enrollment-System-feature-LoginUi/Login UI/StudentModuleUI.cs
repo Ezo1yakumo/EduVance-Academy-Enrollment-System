@@ -31,11 +31,16 @@ namespace Login_UI
         private TextBox txtGuardianContactNumber;
         private Label lblLegacyHint;
         private bool fillingStudentEditor = false;
+        private CheckBox chkShowInactiveStudents;
+        private Button btnDeactivateStudent;
+        private Button btnReactivateStudent;
+        private Label lblStudentStatus;
 
         public StudentModuleUI()
         {
             InitializeComponent();
             BuildStudentDetailsEditor();
+            BuildStudentStatusActions();
 
             // CONNECT BUTTONS
             btnSave.Click -= btnSave_Click;
@@ -98,7 +103,8 @@ namespace Login_UI
             try
             {
                 loadingStudents = true;
-                DataTable table = studentController.SearchStudents(nameFilter, idFilter);
+                DataTable table = studentController.SearchStudents(nameFilter, idFilter,
+                    chkShowInactiveStudents != null && chkShowInactiveStudents.Checked);
                 dgvStudents.DataSource = table;
                 HideDetailColumnsInGrid();
                 dgvStudents.ClearSelection();
@@ -201,6 +207,7 @@ namespace Login_UI
                 txtGuardianName.Text = ReadCell(row, "GuardianName");
                 txtGuardianRelationship.Text = ReadCell(row, "GuardianRelationship");
                 txtGuardianContactNumber.Text = ReadCell(row, "GuardianContactNumber");
+                UpdateStudentStatusActions(row);
                 lblLegacyHint.Text =
                     txtFirstName.Text.Length == 0 || txtLastName.Text.Length == 0 ||
                     txtStreetAddress.Text.Length == 0
@@ -293,6 +300,27 @@ namespace Login_UI
                 return;
             }
 
+            try
+            {
+                if (studentController.HasLinkedRecords(studentId))
+                {
+                    DialogResult archiveInstead = MessageBox.Show(
+                        "This student has enrollment or status-history records and cannot be permanently deleted.\n\n" +
+                        "Would you like to deactivate the student instead?",
+                        "Student Records Protected",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                    if (archiveInstead == DialogResult.Yes)
+                        DeactivateSelectedStudent();
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not check related records:\n" + ex.Message,
+                    "Student Records", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
             DialogResult result = MessageBox.Show(
                 "Are you sure you want to delete this student?",
                 "Delete Student",
@@ -319,7 +347,7 @@ namespace Login_UI
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Cannot delete student:\n" + ex.Message);
+                    "Unable to permanently delete this student. If the student has related enrollment, assessment or payment records, use Deactivate Student instead.\n\n" + ex.Message);
             }
         }
 
@@ -356,6 +384,9 @@ namespace Login_UI
                 txtGuardianRelationship.Clear();
                 txtGuardianContactNumber.Clear();
                 lblLegacyHint.Text = "Enter all required student and guardian information.";
+                if (lblStudentStatus != null) lblStudentStatus.Text = "No student selected";
+                if (btnDeactivateStudent != null) btnDeactivateStudent.Enabled = false;
+                if (btnReactivateStudent != null) btnReactivateStudent.Enabled = false;
             }
             finally
             {
@@ -377,6 +408,233 @@ namespace Login_UI
             changingSearch = false;
 
             LoadStudents();
+        }
+
+
+        private void BuildStudentStatusActions()
+        {
+            groupBox3.Text = "Student Record Actions";
+            groupBox3.Controls.Remove(tblDelete);
+
+            TableLayoutPanel container = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3,
+                Padding = new Padding(8),
+                Margin = new Padding(0)
+            };
+            container.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            container.RowStyles.Add(new RowStyle(SizeType.Absolute, 101F));
+            container.RowStyles.Add(new RowStyle(SizeType.Absolute, 33F));
+            container.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            groupBox3.Controls.Add(container);
+            tblDelete.Dock = DockStyle.Fill;
+            container.Controls.Add(tblDelete, 0, 0);
+            lblDeleteMessage.Text = "Permanent deletion is allowed only when no linked records exist.";
+
+            chkShowInactiveStudents = new CheckBox
+            {
+                Text = "Show inactive students",
+                AutoSize = true,
+                Checked = false,
+                Font = new Font("Segoe UI", 9F),
+                Margin = new Padding(10, 5, 3, 0)
+            };
+            container.Controls.Add(chkShowInactiveStudents, 0, 1);
+            chkShowInactiveStudents.CheckedChanged += (sender, args) =>
+                LoadStudents(txtSearchName.Text.Trim(), txtSearchId.Text.Trim());
+
+            FlowLayoutPanel buttons = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                WrapContents = false,
+                Padding = new Padding(6, 4, 2, 0)
+            };
+            container.Controls.Add(buttons, 0, 2);
+            btnDeactivateStudent = new Button
+            {
+                Text = "Deactivate Student",
+                Width = 151,
+                Height = 36,
+                Enabled = false,
+                Font = new Font("Segoe UI", 9F)
+            };
+            btnReactivateStudent = new Button
+            {
+                Text = "Reactivate Student",
+                Width = 146,
+                Height = 36,
+                Enabled = false,
+                Font = new Font("Segoe UI", 9F)
+            };
+            lblStudentStatus = new Label
+            {
+                AutoSize = true,
+                Text = "No student selected",
+                Margin = new Padding(10, 11, 0, 0),
+                Font = new Font("Segoe UI", 9F)
+            };
+            buttons.Controls.Add(btnDeactivateStudent);
+            buttons.Controls.Add(btnReactivateStudent);
+            buttons.Controls.Add(lblStudentStatus);
+            btnDeactivateStudent.Click += (sender, args) => DeactivateSelectedStudent();
+            btnReactivateStudent.Click += (sender, args) => ReactivateSelectedStudent();
+        }
+
+        private void UpdateStudentStatusActions(DataGridViewRow row)
+        {
+            bool active = ReadCell(row, "IsActive") != "False" &&
+                          ReadCell(row, "IsActive") != "0";
+            string status = ReadCell(row, "StudentStatus");
+            string note = ReadCell(row, "DeactivationReason");
+            if (lblStudentStatus != null)
+            {
+                lblStudentStatus.Text = active ? "Status: Active" :
+                    "Status: " + (status.Length > 0 ? status : "Inactive") +
+                    (note.Length > 0 ? " (" + note + ")" : "");
+            }
+            if (btnDeactivateStudent != null) btnDeactivateStudent.Enabled = active;
+            if (btnReactivateStudent != null) btnReactivateStudent.Enabled = !active;
+        }
+
+        private void DeactivateSelectedStudent()
+        {
+            if (selectedStudentId <= 0)
+            {
+                MessageBox.Show("Select a student to deactivate first.");
+                return;
+            }
+            int studentId = selectedStudentId;
+            using (Form dialog = new Form
+            {
+                Text = "Deactivate Student " + studentId,
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ClientSize = new Size(465, 265)
+            })
+            {
+                Label instruction = new Label
+                {
+                    Text = "Choose why the student is leaving. Records and payments will be preserved.",
+                    Location = new Point(20, 18), Size = new Size(425, 40),
+                    Font = new Font("Segoe UI", 9F)
+                };
+                Label reasonLabel = new Label
+                {
+                    Text = "Reason *", Location = new Point(20, 68), AutoSize = true
+                };
+                ComboBox reasons = new ComboBox
+                {
+                    Location = new Point(20, 90), Width = 425,
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    Font = new Font("Segoe UI", 10F)
+                };
+                reasons.Items.AddRange(new object[] {
+                    "Dropped Out", "Stopped Attending", "Transferred", "Other" });
+                reasons.SelectedIndex = 0;
+                Label notesLabel = new Label
+                {
+                    Text = "Additional explanation (optional)",
+                    Location = new Point(20, 127), AutoSize = true
+                };
+                TextBox notes = new TextBox
+                {
+                    Location = new Point(20, 149), Size = new Size(425, 47),
+                    Multiline = true, MaxLength = 300, ScrollBars = ScrollBars.Vertical
+                };
+                Button confirm = new Button
+                {
+                    Text = "Deactivate", Location = new Point(231, 215),
+                    Width = 106, Height = 34, DialogResult = DialogResult.OK
+                };
+                Button cancel = new Button
+                {
+                    Text = "Cancel", Location = new Point(346, 215),
+                    Width = 99, Height = 34, DialogResult = DialogResult.Cancel
+                };
+                dialog.Controls.AddRange(new Control[] {
+                    instruction, reasonLabel, reasons, notesLabel, notes, confirm, cancel });
+                dialog.AcceptButton = confirm;
+                dialog.CancelButton = cancel;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                if (MessageBox.Show("Deactivate student #" + studentId +
+                    " as " + reasons.SelectedItem + "?\n\n" +
+                    "Enrollment, payment, and receipt records will NOT be deleted.",
+                    "Confirm Deactivation", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                try
+                {
+                    int result = studentController.DeactivateStudent(studentId,
+                        Convert.ToString(reasons.SelectedItem), notes.Text,
+                        EduVanceSession.Username);
+                    if (result == 0)
+                    {
+                        MessageBox.Show("Student not found or already inactive.");
+                        return;
+                    }
+                    MessageBox.Show("Student deactivated. The reason and date have been saved.\n" +
+                        "Enrollment and payment history remain unchanged.");
+                    if (!chkShowInactiveStudents.Checked)
+                        chkShowInactiveStudents.Checked = true;
+                    else
+                        LoadStudents(txtSearchName.Text.Trim(), txtSearchId.Text.Trim());
+                    SelectStudentRow(studentId);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Unable to deactivate student:\n" + ex.Message);
+                }
+            }
+        }
+
+        private void ReactivateSelectedStudent()
+        {
+            if (selectedStudentId <= 0)
+            {
+                MessageBox.Show("Select an inactive student first.");
+                return;
+            }
+            int studentId = selectedStudentId;
+            if (MessageBox.Show("Reactivate student #" + studentId + "?\n\n" +
+                "This makes the student active again, but does not create a new enrollment.",
+                "Confirm Reactivation", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try
+            {
+                int result = studentController.ReactivateStudent(studentId,
+                    EduVanceSession.Username);
+                if (result == 0)
+                {
+                    MessageBox.Show("Student not found or already active.");
+                    return;
+                }
+                MessageBox.Show("Student reactivated. Status change saved in history.");
+                LoadStudents(txtSearchName.Text.Trim(), txtSearchId.Text.Trim());
+                SelectStudentRow(studentId);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Unable to reactivate student:\n" + ex.Message);
+            }
+        }
+
+        private void SelectStudentRow(int studentId)
+        {
+            foreach (DataGridViewRow row in dgvStudents.Rows)
+            {
+                if (!row.IsNewRow && ReadCell(row, "StudentID") == studentId.ToString())
+                {
+                    row.Selected = true;
+                    dgvStudents.CurrentCell = row.Cells["StudentID"];
+                    dgvStudents_SelectionChanged(dgvStudents, EventArgs.Empty);
+                    return;
+                }
+            }
         }
 
         private static TextBox NewField(int maxLength)
@@ -583,7 +841,8 @@ namespace Login_UI
             string[] names = {
                 "FirstName", "LastName", "StreetAddress", "Barangay",
                 "CityMunicipality", "Province", "PostalCode",
-                "GuardianName", "GuardianRelationship", "GuardianContactNumber"
+                "GuardianName", "GuardianRelationship", "GuardianContactNumber",
+                "IsActive", "DeactivationReason", "DeactivatedAt"
             };
             foreach (string name in names)
                 if (dgvStudents.Columns.Contains(name))
