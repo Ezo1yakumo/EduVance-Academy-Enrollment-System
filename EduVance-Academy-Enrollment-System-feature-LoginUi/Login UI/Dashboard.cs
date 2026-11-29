@@ -16,6 +16,8 @@ namespace Login_UI
         {
             InitializeComponent();
 
+
+            InitializeDashboardSchoolYearFilter();
             CreateLogoutButton();
 
             // Maximize Dashboard
@@ -408,86 +410,8 @@ namespace Login_UI
 
         private void RefreshDashboard()
         {
-            try
-            {
-                using (SqlConnection connection =
-                    new SqlConnection(
-                        DatabaseConnection.ConnectionString))
-                {
-                    connection.Open();
-
-                    // GET TOTAL STUDENTS, ENROLLMENTS,
-                    // AND ACTIVE SECTIONS
-
-                    string sql = @"
-                        SELECT
-                            (SELECT COUNT(*)
-                             FROM dbo.Students)
-                                AS TotalStudents,
-
-                            (SELECT COUNT(*)
-                             FROM dbo.Enrollments)
-                                AS TotalEnrollments,
-
-                            (SELECT COUNT(*)
-                             FROM dbo.Sections
-                             WHERE IsActive = 1)
-                                AS ActiveSections";
-
-                    using (SqlCommand command =
-                        new SqlCommand(sql, connection))
-                    using (SqlDataReader reader =
-                        command.ExecuteReader())
-                    {
-                        if (reader.Read())
-                        {
-                            lblTotalStudentsValue.Text =
-                                reader["TotalStudents"].ToString();
-
-                            lblTotalEnrollmentsValue.Text =
-                                reader["TotalEnrollments"].ToString();
-
-                            lblActiveSectionsValue.Text =
-                                reader["ActiveSections"].ToString();
-                        }
-                    }
-
-                    // LOAD SAVED STUDENT RECORDS
-
-                    string studentSql = @"
-                        SELECT
-                            StudentID AS [Student ID],
-                            FullName AS [Full Name],
-                            Gender,
-                            DateOfBirth AS [Date of Birth],
-                            Address,
-                            ContactNumber AS [Contact Number],
-                            EmailAddress AS [Email Address]
-                        FROM dbo.Students
-                        ORDER BY StudentID DESC";
-
-                    using (SqlDataAdapter adapter =
-                        new SqlDataAdapter(studentSql, connection))
-                    {
-                        DataTable table = new DataTable();
-
-                        adapter.Fill(table);
-
-                        dgvEnrollmentOverview.DataSource = table;
-
-                        dgvEnrollmentOverview.ClearSelection();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                refreshTimer.Stop();
-
-                MessageBox.Show(
-                    "Dashboard database error:\n" + ex.Message);
-            }
+            RefreshDashboardForSelectedSchoolYear();
         }
-
         // ====================================
         // DATAGRIDVIEW EVENT
         // ====================================
