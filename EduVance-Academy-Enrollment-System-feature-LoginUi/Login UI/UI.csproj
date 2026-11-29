@@ -193,6 +193,9 @@
     <Compile Include="EnrollmentModuleUI.Records.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="EnrollmentModuleUI.SectionCapacity.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="LoginUI.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -224,6 +227,11 @@
     </Compile>
     <Compile Include="SearchStudentAccountBalanceUI.Designer.cs">
       <DependentUpon>SearchStudentAccountBalanceUI.cs</DependentUpon>
+    </Compile>
+    <Compile Include="SectionCapacityMigrations.cs" />
+    <Compile Include="SectionCapacityService.cs" />
+    <Compile Include="SectionMaintenanceForm.cs">
+      <SubType>Form</SubType>
     </Compile>
     <Compile Include="StudentDatabaseMigrations.cs" />
     <Compile Include="StudentModuleUI.cs">
@@ -297,16 +305,19 @@
     <ProjectReference Include="..\Model\Model.csproj" />
   </ItemGroup>
   <ItemGroup>
+	  <Content Include="..\DB\06_SectionCapacity.sql">
+		  <Link>DB\06_SectionCapacity.sql</Link>
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </Content>
 	  <Content Include="..\DB\04_Phase1_StudentDetails.sql">
-		  <Link>DB\04_Phase1_StudentDetails.sql</Link>
-		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </Content>
-
-	  <Content Include="..\DB\05_Student_Deactivation.sql">
-		  <Link>DB\05_Student_Deactivation.sql</Link>
-		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </Content>
-	  <Content Include="..\DB\01_Schema.sql">
+      <Link>DB\04_Phase1_StudentDetails.sql</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\DB\05_Student_Deactivation.sql">
+      <Link>DB\05_Student_Deactivation.sql</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\DB\01_Schema.sql">
       <Link>DB\01_Schema.sql</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
