@@ -33,12 +33,7 @@ namespace Login_UI
                 "Grade 12"
             });
 
-            cmbSection.Items.AddRange(new object[]
-            {
-                "Section A",
-                "Section B",
-                "Section C"
-            });
+            // Available sections are loaded from SQL based on year, grade, and capacity.
 
             cmbEnrollmentType.Items.AddRange(new object[]
             {
@@ -59,6 +54,8 @@ namespace Login_UI
             if (cmbSection.Items.Count > 0) cmbSection.SelectedIndex = 0;
             if (cmbEnrollmentType.Items.Count > 0) cmbEnrollmentType.SelectedIndex = 0;
             if (cmbEnrollmentStatus.Items.Count > 0) cmbEnrollmentStatus.SelectedIndex = 0;
+
+            SetupSectionCapacityUI();
         }
 
 
@@ -139,9 +136,7 @@ namespace Login_UI
         private void btnSave_Click(object sender, EventArgs e)
         {
             int studentId;
-
-            if (!int.TryParse(txtStudentID.Text.Trim(), out studentId)
-                || studentId <= 0)
+            if (!int.TryParse(txtStudentID.Text.Trim(), out studentId) || studentId <= 0)
             {
                 MessageBox.Show("Enter a valid Student ID.");
                 return;
@@ -149,167 +144,42 @@ namespace Login_UI
 
             string schoolYear = cmbSchoolYear.Text.Trim();
             string gradeLevel = cmbGradeLevel.Text.Trim();
-            string section = cmbSection.Text.Trim();
             string enrollmentType = cmbEnrollmentType.Text.Trim();
             string enrollmentStatus = cmbEnrollmentStatus.Text.Trim();
-
-            if (schoolYear == "" || gradeLevel == "" ||
-                section == "" || enrollmentType == "" ||
-                enrollmentStatus == "")
+            if (schoolYear == "" || gradeLevel == "" || enrollmentType == "" ||
+                enrollmentStatus == "" || cmbSection.SelectedIndex < 0)
             {
-                MessageBox.Show("Please complete all enrollment fields.");
+                MessageBox.Show("Complete the enrollment fields and select an available section.");
                 return;
             }
 
-            DialogResult confirm = MessageBox.Show(
-                "Are you sure you want to enroll this student?",
-                "Confirm Enrollment",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-
-            if (confirm != DialogResult.Yes)
+            int sectionId;
+            if (!int.TryParse(Convert.ToString(cmbSection.SelectedValue), out sectionId))
+            {
+                MessageBox.Show("Choose an available section from the dropdown.");
                 return;
+            }
+
+            if (MessageBox.Show("Enroll this student in the selected section?",
+                "Confirm Enrollment", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             try
             {
-                using (SqlConnection connection =
-                    new SqlConnection(DatabaseConnection.ConnectionString))
-                {
-                    connection.Open();
-
-                    // Verify Student ID
-                    string checkStudent = @"
-                SELECT COUNT(*)
-                FROM dbo.Students
-                WHERE StudentID = @StudentID";
-
-                    using (SqlCommand command =
-                        new SqlCommand(checkStudent, connection))
-                    {
-                        command.Parameters.AddWithValue(
-                            "@StudentID", studentId);
-
-                        if ((int)command.ExecuteScalar() == 0)
-                        {
-                            MessageBox.Show("Student ID does not exist.");
-                            return;
-                        }
-                    }
-
-                    // Check duplicate enrollment
-                    string checkDuplicate = @"
-                SELECT COUNT(*)
-                FROM dbo.Enrollments
-                WHERE StudentID = @StudentID
-                AND SchoolYear = @SchoolYear";
-
-                    using (SqlCommand command =
-                        new SqlCommand(checkDuplicate, connection))
-                    {
-                        command.Parameters.AddWithValue(
-                            "@StudentID", studentId);
-
-                        command.Parameters.AddWithValue(
-                            "@SchoolYear", schoolYear);
-
-                        if ((int)command.ExecuteScalar() > 0)
-                        {
-                            MessageBox.Show(
-                                "This student is already enrolled for this school year.");
-                            return;
-                        }
-                    }
-
-                    // Get the Section ID
-                    string findSection = @"
-                SELECT TOP 1 SectionID
-                FROM dbo.Sections
-                WHERE SectionName = @SectionName";
-
-                    int sectionId;
-
-                    using (SqlCommand command =
-                        new SqlCommand(findSection, connection))
-                    {
-                        command.Parameters.AddWithValue(
-                            "@SectionName", section);
-
-                        object result = command.ExecuteScalar();
-
-                        if (result == null || result == DBNull.Value)
-                        {
-                            MessageBox.Show(
-                                "The selected section was not found in the database.");
-                            return;
-                        }
-
-                        sectionId = Convert.ToInt32(result);
-                    }
-
-                    // Save enrollment
-                    string insertSql = @"
-                INSERT INTO dbo.Enrollments
-                (
-                    StudentID,
-                    SchoolYear,
-                    GradeLevel,
-                    SectionID,
-                    EnrollmentDate,
-                    EnrollmentType,
-                    EnrollmentStatus
-                )
-                VALUES
-                (
-                    @StudentID,
-                    @SchoolYear,
-                    @GradeLevel,
-                    @SectionID,
-                    @EnrollmentDate,
-                    @EnrollmentType,
-                    @EnrollmentStatus
-                )";
-
-                    using (SqlCommand command =
-                        new SqlCommand(insertSql, connection))
-                    {
-                        command.Parameters.AddWithValue(
-                            "@StudentID", studentId);
-
-                        command.Parameters.AddWithValue(
-                            "@SchoolYear", schoolYear);
-
-                        command.Parameters.AddWithValue(
-                            "@GradeLevel", gradeLevel);
-
-                        command.Parameters.AddWithValue(
-                            "@SectionID", sectionId);
-
-                        command.Parameters.AddWithValue(
-                            "@EnrollmentDate", dtpEnrollmentDate.Value.Date);
-
-                        command.Parameters.AddWithValue(
-                            "@EnrollmentType", enrollmentType);
-
-                        command.Parameters.AddWithValue(
-                            "@EnrollmentStatus", enrollmentStatus);
-
-                        command.ExecuteNonQuery();
-                    }
-
-                    MessageBox.Show(
-                        "Student enrolled successfully!",
-                        "Success",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
+                SectionCapacityService.SaveEnrollment(studentId, schoolYear, gradeLevel,
+                    sectionId, dtpEnrollmentDate.Value.Date, enrollmentType, enrollmentStatus);
+                MessageBox.Show("Student enrolled successfully!", "Success",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                RefreshEnrollmentRecords();
+                LoadAvailableSections();
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "Failed to save enrollment:\n" + ex.Message);
+                MessageBox.Show("Failed to save enrollment:\n" + ex.Message,
+                    "Enrollment", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                LoadAvailableSections();
             }
         }
-
 
         private void btnClear_Click(object sender, EventArgs e)
         {
@@ -324,6 +194,7 @@ namespace Login_UI
             if (cmbEnrollmentStatus.Items.Count > 0) cmbEnrollmentStatus.SelectedIndex = 0;
 
             dtpEnrollmentDate.Value = DateTime.Now;
+            LoadAvailableSections();
         }
 
         private void btnYes_Click(object sender, EventArgs e)
