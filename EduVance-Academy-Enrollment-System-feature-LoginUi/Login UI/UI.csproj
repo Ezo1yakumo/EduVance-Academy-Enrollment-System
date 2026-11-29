@@ -172,6 +172,9 @@
     <Compile Include="Dashboard.Designer.cs">
       <DependentUpon>Dashboard.cs</DependentUpon>
     </Compile>
+    <Compile Include="Dashboard.SchoolYearFilter.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="DataBase Module UI.cs">
       <SubType>Form</SubType>
     </Compile>
