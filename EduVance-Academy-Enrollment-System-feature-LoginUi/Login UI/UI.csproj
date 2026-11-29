@@ -297,15 +297,16 @@
     <ProjectReference Include="..\Model\Model.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\..\..\..\..\..\for revisions\db migration\DB\04_Phase1_StudentDetails.sql">
-      <Link>DB\04_Phase1_StudentDetails.sql</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\..\..\..\..\..\for revisions\db migration\DB\05_Student_Deactivation.sql">
-      <Link>DB\05_Student_Deactivation.sql</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\DB\01_Schema.sql">
+	  <Content Include="..\DB\04_Phase1_StudentDetails.sql">
+		  <Link>DB\04_Phase1_StudentDetails.sql</Link>
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </Content>
+
+	  <Content Include="..\DB\05_Student_Deactivation.sql">
+		  <Link>DB\05_Student_Deactivation.sql</Link>
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </Content>
+	  <Content Include="..\DB\01_Schema.sql">
       <Link>DB\01_Schema.sql</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
