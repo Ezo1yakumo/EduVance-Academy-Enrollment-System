@@ -17,6 +17,7 @@ namespace Login_UI
                 DatabaseInitializer.Initialize();
                 StudentDatabaseMigrations.Apply();
                 SectionCapacityMigrations.Apply();
+                EnrollmentRequirementsMigrations.Apply();
             }
             catch (Exception ex)
             {

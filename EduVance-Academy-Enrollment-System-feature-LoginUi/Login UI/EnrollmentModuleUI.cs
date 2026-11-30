@@ -56,6 +56,7 @@ namespace Login_UI
             if (cmbEnrollmentStatus.Items.Count > 0) cmbEnrollmentStatus.SelectedIndex = 0;
 
             SetupSectionCapacityUI();
+            SetupEnrollmentRequirementsUI();
         }
 
 
@@ -160,6 +161,15 @@ namespace Login_UI
                 return;
             }
 
+            if (string.Equals(enrollmentStatus, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                (chkForm127.CheckState != CheckState.Checked ||
+                 chkGoodMoral.CheckState != CheckState.Checked))
+            {
+                MessageBox.Show("Form 127 and Good Moral Certificate must both be submitted before approval.",
+                    "Missing Requirements", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             if (MessageBox.Show("Enroll this student in the selected section?",
                 "Confirm Enrollment", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -167,11 +177,14 @@ namespace Login_UI
             try
             {
                 SectionCapacityService.SaveEnrollment(studentId, schoolYear, gradeLevel,
-                    sectionId, dtpEnrollmentDate.Value.Date, enrollmentType, enrollmentStatus);
+                    sectionId, dtpEnrollmentDate.Value.Date, enrollmentType, enrollmentStatus,
+                    chkForm127.CheckState == CheckState.Checked,
+                    chkGoodMoral.CheckState == CheckState.Checked, EduVanceSession.Username);
                 MessageBox.Show("Student enrolled successfully!", "Success",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 RefreshEnrollmentRecords();
                 LoadAvailableSections();
+                ResetRequirementsEditor();
             }
             catch (Exception ex)
             {
