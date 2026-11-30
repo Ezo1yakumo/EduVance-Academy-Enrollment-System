@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.Collections.Generic;
+using System.Linq;
 using EduVance.BusinessLogic.Controller;
 using EduVance.Models;
 using System.Windows.Forms;
@@ -20,6 +21,7 @@ namespace Login_UI
         private bool changingSearch = false;
 
         private TextBox txtFirstName;
+        private TextBox txtMiddleName;
         private TextBox txtLastName;
         private TextBox txtStreetAddress;
         private TextBox txtBarangay;
@@ -27,7 +29,10 @@ namespace Login_UI
         private TextBox txtProvince;
         private TextBox txtPostalCode;
         private TextBox txtGuardianName;
-        private TextBox txtGuardianRelationship;
+        private ComboBox txtGuardianRelationship;
+        private TextBox txtOtherRelationship;
+        private TableLayoutPanel guardianLayout;
+        private int otherRelationshipRow;
         private TextBox txtGuardianContactNumber;
         private Label lblLegacyHint;
         private bool fillingStudentEditor = false;
@@ -77,7 +82,8 @@ namespace Login_UI
             // GENDER OPTIONS
             cmbGender.Items.Clear();
             cmbGender.Items.AddRange(
-                new object[] { "Male", "Female", "Other" });
+                new object[] { "Male", "Female" });
+            cmbGender.DropDownStyle = ComboBoxStyle.DropDownList;
 
             // TABLE SETTINGS
             dgvStudents.AutoGenerateColumns = true;
@@ -128,6 +134,7 @@ namespace Login_UI
             {
                 StudentID = selectedStudentId,
                 FirstName = txtFirstName.Text,
+                MiddleName = txtMiddleName.Text,
                 LastName = txtLastName.Text,
                 Gender = cmbGender.Text,
                 DateOfBirth = dtpDateOfBirth.Value.Date,
@@ -139,7 +146,10 @@ namespace Login_UI
                 ContactNumber = txtContactNumber.Text,
                 EmailAddress = txtEmailAddress.Text,
                 GuardianName = txtGuardianName.Text,
-                GuardianRelationship = txtGuardianRelationship.Text,
+                GuardianRelationship = txtGuardianRelationship.SelectedItem != null &&
+                    txtGuardianRelationship.SelectedItem.ToString() == "Other"
+                    ? txtOtherRelationship.Text
+                    : txtGuardianRelationship.Text,
                 GuardianContactNumber = txtGuardianContactNumber.Text
             };
 
@@ -187,6 +197,7 @@ namespace Login_UI
             try
             {
                 txtFirstName.Text = ReadCell(row, "FirstName");
+                txtMiddleName.Text = ReadCell(row, "MiddleName");
                 txtLastName.Text = ReadCell(row, "LastName");
                 txtFullName.Text = ReadCell(row, "FullName");
                 cmbGender.Text = ReadCell(row, "Gender");
@@ -205,7 +216,23 @@ namespace Login_UI
                 txtContactNumber.Text = ReadCell(row, "ContactNumber");
                 txtEmailAddress.Text = ReadCell(row, "EmailAddress");
                 txtGuardianName.Text = ReadCell(row, "GuardianName");
-                txtGuardianRelationship.Text = ReadCell(row, "GuardianRelationship");
+                string relationship = ReadCell(row, "GuardianRelationship");
+                if (String.IsNullOrWhiteSpace(relationship))
+                {
+                    txtGuardianRelationship.SelectedIndex = -1;
+                    txtOtherRelationship.Clear();
+                }
+                else if (txtGuardianRelationship.Items.Contains(relationship))
+                {
+                    txtGuardianRelationship.SelectedItem = relationship;
+                    txtOtherRelationship.Clear();
+                }
+                else
+                {
+                    txtGuardianRelationship.SelectedItem = "Other";
+                    txtOtherRelationship.Text = relationship;
+                }
+                UpdateOtherRelationshipVisibility();
                 txtGuardianContactNumber.Text = ReadCell(row, "GuardianContactNumber");
                 UpdateStudentStatusActions(row);
                 lblLegacyHint.Text =
@@ -367,6 +394,7 @@ namespace Login_UI
             try
             {
                 txtFirstName.Clear();
+                txtMiddleName.Clear();
                 txtLastName.Clear();
                 txtFullName.Clear();
                 cmbGender.SelectedIndex = -1;
@@ -381,7 +409,9 @@ namespace Login_UI
                 txtContactNumber.Clear();
                 txtEmailAddress.Clear();
                 txtGuardianName.Clear();
-                txtGuardianRelationship.Clear();
+                txtGuardianRelationship.SelectedIndex = -1;
+                txtOtherRelationship.Clear();
+                UpdateOtherRelationshipVisibility();
                 txtGuardianContactNumber.Clear();
                 lblLegacyHint.Text = "Enter all required student and guardian information.";
                 if (lblStudentStatus != null) lblStudentStatus.Text = "No student selected";
@@ -686,6 +716,7 @@ namespace Login_UI
         private void BuildStudentDetailsEditor()
         {
             txtFirstName = NewField(75);
+            txtMiddleName = NewField(75);
             txtLastName = NewField(75);
             txtStreetAddress = NewField(150);
             txtBarangay = NewField(100);
@@ -693,7 +724,18 @@ namespace Login_UI
             txtProvince = NewField(100);
             txtPostalCode = NewField(15);
             txtGuardianName = NewField(150);
-            txtGuardianRelationship = NewField(50);
+            txtGuardianRelationship = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10F),
+                IntegralHeight = false,
+                Margin = new Padding(4, 8, 4, 6)
+            };
+            txtGuardianRelationship.Items.AddRange(new object[] {
+                "Mother", "Father", "Grandmother", "Grandfather", "Aunt", "Uncle",
+                "Brother", "Sister", "Legal Guardian", "Other"
+            });
+            txtOtherRelationship = NewField(50);
             txtGuardianContactNumber = NewField(30);
 
             txtFullName.ReadOnly = true;
@@ -741,6 +783,7 @@ namespace Login_UI
 
             AddEditorHeading(layout, "Student Information");
             AddEditorRow(layout, "First Name *", txtFirstName, 48);
+            AddEditorRow(layout, "Middle Name (optional)", txtMiddleName, 48);
             AddEditorRow(layout, "Last Name *", txtLastName, 48);
             AddEditorRow(layout, "Full Name (auto)", txtFullName, 48);
             AddEditorRow(layout, "Gender *", cmbGender, 48);
@@ -761,6 +804,12 @@ namespace Login_UI
             AddEditorHeading(layout, "Guardian Information");
             AddEditorRow(layout, "Guardian Name *", txtGuardianName, 48);
             AddEditorRow(layout, "Relationship *", txtGuardianRelationship, 48);
+            guardianLayout = layout;
+            otherRelationshipRow = layout.RowCount;
+            AddEditorRow(layout, "Specify Relationship *", txtOtherRelationship, 48);
+            txtGuardianRelationship.SelectedIndexChanged += (sender, args) =>
+                UpdateOtherRelationshipVisibility();
+            UpdateOtherRelationshipVisibility();
             AddEditorRow(layout, "Guardian Contact *", txtGuardianContactNumber, 48);
 
             int noteRow = layout.RowCount++;
@@ -798,6 +847,7 @@ namespace Login_UI
             layout.SetColumnSpan(actions, 2);
 
             txtFirstName.TextChanged += (sender, args) => UpdateCalculatedFields();
+            txtMiddleName.TextChanged += (sender, args) => UpdateCalculatedFields();
             txtLastName.TextChanged += (sender, args) => UpdateCalculatedFields();
             txtStreetAddress.TextChanged += (sender, args) => UpdateCalculatedFields();
             txtBarangay.TextChanged += (sender, args) => UpdateCalculatedFields();
@@ -809,9 +859,9 @@ namespace Login_UI
         private void UpdateCalculatedFields()
         {
             if (fillingStudentEditor) return;
-            if (!String.IsNullOrWhiteSpace(txtFirstName.Text) &&
-                !String.IsNullOrWhiteSpace(txtLastName.Text))
-                txtFullName.Text = (txtFirstName.Text.Trim() + " " + txtLastName.Text.Trim());
+            txtFullName.Text = String.Join(" ", new[] {
+                    txtFirstName.Text.Trim(), txtMiddleName.Text.Trim(), txtLastName.Text.Trim()
+                }.Where(part => part.Length > 0).ToArray());
 
             List<string> address = new List<string>();
             AddIfEntered(address, txtStreetAddress.Text);
@@ -821,6 +871,20 @@ namespace Login_UI
             AddIfEntered(address, txtPostalCode.Text);
             if (address.Count > 0)
                 txtaddress.Text = String.Join(", ", address.ToArray());
+        }
+
+        private void UpdateOtherRelationshipVisibility()
+        {
+            if (guardianLayout == null || txtOtherRelationship == null) return;
+            bool isOther = txtGuardianRelationship.SelectedItem != null &&
+                txtGuardianRelationship.SelectedItem.ToString() == "Other";
+            guardianLayout.RowStyles[otherRelationshipRow].Height = isOther ? 48 : 0;
+            txtOtherRelationship.Visible = isOther;
+            foreach (Control ctl in guardianLayout.Controls)
+            {
+                if (guardianLayout.GetRow(ctl) == otherRelationshipRow &&
+                    ctl != txtOtherRelationship) ctl.Visible = isOther;
+            }
         }
 
         private static void AddIfEntered(List<string> parts, string value)
@@ -839,7 +903,7 @@ namespace Login_UI
         private void HideDetailColumnsInGrid()
         {
             string[] names = {
-                "FirstName", "LastName", "StreetAddress", "Barangay",
+                "FirstName", "MiddleName", "LastName", "StreetAddress", "Barangay",
                 "CityMunicipality", "Province", "PostalCode",
                 "GuardianName", "GuardianRelationship", "GuardianContactNumber",
                 "IsActive", "DeactivationReason", "DeactivatedAt"

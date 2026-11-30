@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.SqlClient;
 using EduVance.Models;
@@ -21,7 +21,7 @@ namespace EduVance.BusinessLogic.Repository
             const string sql = @"
                 SELECT StudentID, FullName, Gender, DateOfBirth,
                        Address, ContactNumber, EmailAddress,
-                       FirstName, LastName, StreetAddress, Barangay,
+                       FirstName, MiddleName, LastName, StreetAddress, Barangay,
                        CityMunicipality, Province, PostalCode,
                        GuardianName, GuardianRelationship, GuardianContactNumber,
                        IsActive, StudentStatus, DeactivationReason, DeactivatedAt
@@ -49,16 +49,16 @@ namespace EduVance.BusinessLogic.Repository
             string sql = inserting
                 ? @"INSERT INTO dbo.Students
                     (FullName, Gender, DateOfBirth, Address, ContactNumber, EmailAddress,
-                     FirstName, LastName, StreetAddress, Barangay, CityMunicipality,
+                     FirstName, MiddleName, LastName, StreetAddress, Barangay, CityMunicipality,
                      Province, PostalCode, GuardianName, GuardianRelationship, GuardianContactNumber)
                     VALUES
                     (@FullName, @Gender, @DateOfBirth, @Address, @ContactNumber, @EmailAddress,
-                     @FirstName, @LastName, @StreetAddress, @Barangay, @CityMunicipality,
+                     @FirstName, @MiddleName, @LastName, @StreetAddress, @Barangay, @CityMunicipality,
                      @Province, @PostalCode, @GuardianName, @GuardianRelationship, @GuardianContactNumber)"
                 : @"UPDATE dbo.Students SET
                     FullName = @FullName, Gender = @Gender, DateOfBirth = @DateOfBirth,
                     Address = @Address, ContactNumber = @ContactNumber, EmailAddress = @EmailAddress,
-                    FirstName = @FirstName, LastName = @LastName,
+                    FirstName = @FirstName, MiddleName = @MiddleName, LastName = @LastName,
                     StreetAddress = @StreetAddress, Barangay = @Barangay,
                     CityMunicipality = @CityMunicipality, Province = @Province,
                     PostalCode = @PostalCode, GuardianName = @GuardianName,
@@ -76,6 +76,7 @@ namespace EduVance.BusinessLogic.Repository
                 command.Parameters.Add("@ContactNumber", SqlDbType.NVarChar, 30).Value = student.ContactNumber;
                 command.Parameters.Add("@EmailAddress", SqlDbType.NVarChar, 150).Value = student.EmailAddress;
                 AddText(command, "@FirstName", 75, student.FirstName);
+                AddText(command, "@MiddleName", 75, student.MiddleName);
                 AddText(command, "@LastName", 75, student.LastName);
                 AddText(command, "@StreetAddress", 150, student.StreetAddress);
                 AddText(command, "@Barangay", 100, student.Barangay);
