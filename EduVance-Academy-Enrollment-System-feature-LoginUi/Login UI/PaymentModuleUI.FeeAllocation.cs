@@ -15,6 +15,11 @@ namespace Login_UI
 
         private void InitializeFeeAllocation()
         {
+            txtDescription.Multiline = true;
+            txtDescription.ScrollBars = ScrollBars.Vertical;
+            txtDescription.BackColor = Color.White;
+            txtDescription.ForeColor = Color.Black;
+
             lblFeeChoice = new Label
             {
                 Name = "lblFeeChoice", Text = "Apply Payment To",
@@ -55,7 +60,10 @@ namespace Login_UI
             tblPayment.RowStyles.Add(new RowStyle(SizeType.Absolute,46F));
             tblPayment.RowStyles.Add(new RowStyle(SizeType.Absolute,46F));
             tblPayment.RowStyles.Add(new RowStyle(SizeType.Absolute,55F));
-            tblPayment.RowStyles.Add(new RowStyle(SizeType.Percent,100F));
+            tblPayment.RowStyles.Add(new RowStyle(SizeType.Absolute, 130F));
+
+            tblPayment.AutoScroll = true;
+
             tblPayment.SetRow(lblDescription,8);
             tblPayment.SetRow(txtDescription,8);
             tblPayment.Controls.Add(lblFeeChoice,0,6);

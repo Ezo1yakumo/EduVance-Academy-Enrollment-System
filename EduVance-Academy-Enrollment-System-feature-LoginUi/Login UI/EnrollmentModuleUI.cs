@@ -165,7 +165,7 @@ namespace Login_UI
                 (chkForm127.CheckState != CheckState.Checked ||
                  chkGoodMoral.CheckState != CheckState.Checked))
             {
-                MessageBox.Show("Form 127 and Good Moral Certificate must both be submitted before approval.",
+                MessageBox.Show("Form 137 and Good Moral Certificate must both be submitted before approval.",
                     "Missing Requirements", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
