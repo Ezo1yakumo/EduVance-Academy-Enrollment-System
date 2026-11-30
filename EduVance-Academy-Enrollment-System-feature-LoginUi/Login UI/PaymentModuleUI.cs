@@ -42,6 +42,8 @@ namespace Login_UI
             public decimal AssessmentTotal;
             public decimal PaidAfter;
             public decimal BalanceAfter;
+            public decimal? CashTendered;
+            public decimal? ChangeGiven;
         }
 
         public PaymentModuleUI()
@@ -50,14 +52,14 @@ namespace Login_UI
 
             cmbMethod.Items.AddRange(new object[]
             {
-                "Cash",
-                "GCash",
-                "Bank Transfer",
-                "Check",
-                "Other"
+            "Cash",
+            "GCash"
             });
 
             cmbMethod.SelectedIndex = 0;
+
+            cmbMethod.SelectedIndex = 0;
+            InitializeCashHandling();
 
             cmbStudent.SelectedIndexChanged +=
                 (s, e) => LoadSchoolYears();
@@ -145,6 +147,7 @@ namespace Login_UI
             btnReverse.Visible = IsAdmin();
 
             UpdateHistoryButtons();
+            UpdateCashInputs();
         }
 
         private SqlConnection GetConnection()
@@ -522,6 +525,8 @@ namespace Login_UI
                     p.AssessmentTotalAtPayment,
                     p.TotalPaidAfter,
                     p.RemainingBalanceAfter,
+                    p.CashTendered,
+                    p.ChangeGiven,
                     p.ReversesPaymentID,
 
                     CASE WHEN EXISTS
@@ -565,6 +570,8 @@ namespace Login_UI
                     "AssessmentTotalAtPayment",
                     "TotalPaidAfter",
                     "RemainingBalanceAfter",
+                    "CashTendered",
+                    "ChangeGiven",
                     "ReversesPaymentID",
                     "IsReversed"
                 };
@@ -635,6 +642,8 @@ namespace Login_UI
         private void ClearReceipt()
         {
             selectedReceipt = null;
+            lblReceiptPaid.Text = "Payment Amount";
+            lblReceiptBalance.Text = "Change Returned";
 
             txtReceiptNumber.Clear();
             txtReceiptDate.Clear();
@@ -723,7 +732,15 @@ namespace Login_UI
                     row["TotalPaidAfter"]),
 
                 BalanceAfter = Convert.ToDecimal(
-                    row["RemainingBalanceAfter"])
+                    row["RemainingBalanceAfter"]),
+
+                CashTendered = row["CashTendered"] == DBNull.Value
+                    ? (decimal?)null
+                    : Convert.ToDecimal(row["CashTendered"]),
+
+                ChangeGiven = row["ChangeGiven"] == DBNull.Value
+                    ? (decimal?)null
+                    : Convert.ToDecimal(row["ChangeGiven"])
             };
 
             txtReceiptNumber.Text = selectedReceipt.Number;
@@ -732,11 +749,16 @@ namespace Login_UI
                 selectedReceipt.Date.ToString(
                     "MMM dd, yyyy hh:mm tt");
 
-            txtReceiptPaid.Text =
-                Money(selectedReceipt.PaidAfter);
+            lblReceiptPaid.Text = "Payment Amount";
+            txtReceiptPaid.Text = Money(selectedReceipt.Payment);
 
+            lblReceiptBalance.Text = "Change Returned";
             txtReceiptBalance.Text =
-                Money(selectedReceipt.BalanceAfter);
+                selectedReceipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase)
+                    ? (selectedReceipt.ChangeGiven.HasValue
+                        ? Money(selectedReceipt.ChangeGiven.Value)
+                        : "Not recorded (older receipt)")
+                    : "Not applicable";
 
             lblConfirm.Text =
                 "Select Print Receipt to preview the transaction.";
@@ -903,14 +925,19 @@ namespace Login_UI
             string reference = txtReference.Text.Trim();
             string description = txtDescription.Text.Trim();
 
-            if (method == "" ||
-                reference == "" ||
-                description == "")
+            bool isCash = method.Equals("Cash", StringComparison.OrdinalIgnoreCase);
+            if (method == "" || description == "" || (!isCash && reference == ""))
             {
-                MessageBox.Show(
-                    "Complete the payment method, reference number, and description.");
+                MessageBox.Show(isCash
+                    ? "Choose a payment method and enter a description."
+                    : "Complete the payment method, reference number, and description.");
                 return;
             }
+
+            decimal cashTendered = 0m;
+            decimal cashChange = 0m;
+            if (isCash && !TryReadCashTendered(amount, out cashTendered, out cashChange))
+                return;
 
             if (reference.Length > 100 ||
                 description.Length > 250)
@@ -930,7 +957,10 @@ namespace Login_UI
             DialogResult confirmation = MessageBox.Show(
                 "Record a payment of " + Money(amount) +
                 " for " + txtStudentName.Text + "?\n\n" +
-                "Reference: " + reference,
+                (isCash
+                    ? "Cash received: " + Money(cashTendered) +
+                      "\nChange to return: " + Money(cashChange)
+                    : "Reference: " + reference),
                 "Confirm Payment",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
@@ -996,7 +1026,9 @@ namespace Login_UI
                                 Remarks,
                                 AssessmentTotalAtPayment,
                                 TotalPaidAfter,
-                                RemainingBalanceAfter
+                                RemainingBalanceAfter,
+                                CashTendered,
+                                ChangeGiven
                             )
                             OUTPUT INSERTED.PaymentID
                             VALUES
@@ -1011,7 +1043,9 @@ namespace Login_UI
                                 @Remarks,
                                 @TotalAssessment,
                                 @PaidAfter,
-                                @BalanceAfter
+                                @BalanceAfter,
+                                @CashTendered,
+                                @ChangeGiven
                             );";
 
                         using (SqlCommand command =
@@ -1038,7 +1072,8 @@ namespace Login_UI
                             command.Parameters.Add(
                                 "@Reference",
                                 SqlDbType.NVarChar, 100)
-                                .Value = reference;
+                                .Value = String.IsNullOrWhiteSpace(reference)
+                                    ? (object)DBNull.Value : reference;
 
                             command.Parameters.Add(
                                 "@Description",
@@ -1065,6 +1100,20 @@ namespace Login_UI
                             AddAmount(
                                 command, "@BalanceAfter",
                                 balanceAfter);
+
+                            SqlParameter tenderedParameter = command.Parameters.Add(
+                                "@CashTendered", SqlDbType.Decimal);
+                            tenderedParameter.Precision = 18;
+                            tenderedParameter.Scale = 2;
+                            tenderedParameter.Value = isCash
+                                ? (object)cashTendered : DBNull.Value;
+
+                            SqlParameter changeParameter = command.Parameters.Add(
+                                "@ChangeGiven", SqlDbType.Decimal);
+                            changeParameter.Precision = 18;
+                            changeParameter.Scale = 2;
+                            changeParameter.Value = isCash
+                                ? (object)cashChange : DBNull.Value;
 
                             newPaymentId = Convert.ToInt32(
                                 command.ExecuteScalar());
@@ -1111,6 +1160,8 @@ namespace Login_UI
                 txtAmount.Clear();
                 txtReference.Clear();
                 txtDescription.Clear();
+                txtCashTendered.Clear();
+                RefreshCashChange();
 
                 DialogResult print = MessageBox.Show(
                     "Payment recorded successfully!\n\n" +
@@ -1372,6 +1423,8 @@ namespace Login_UI
             txtAmount.Clear();
             txtReference.Clear();
             txtDescription.Clear();
+            txtCashTendered.Clear();
+            RefreshCashChange();
 
             dtpPaymentDate.Value = DateTime.Today;
             cmbMethod.SelectedIndex = 0;
@@ -1456,10 +1509,13 @@ namespace Login_UI
                             normalFont, Brushes.Black, x, y);
                         y += 27;
 
-                        e.Graphics.DrawString(
-                            "Reference: " + receipt.Reference,
-                            normalFont, Brushes.Black, x, y);
-                        y += 27;
+                        if (!String.IsNullOrWhiteSpace(receipt.Reference))
+                        {
+                            e.Graphics.DrawString(
+                                "Reference: " + receipt.Reference,
+                                normalFont, Brushes.Black, x, y);
+                            y += 27;
+                        }
 
                         e.Graphics.DrawString(
                             "Description: " + receipt.Description,
@@ -1467,28 +1523,30 @@ namespace Login_UI
                         y += 40;
 
                         e.Graphics.DrawString(
-                            "Payment Received: " +
-                            Money(receipt.Payment),
+                            "Payment Amount: " + Money(receipt.Payment),
                             boldFont, Brushes.Black, x, y);
                         y += 35;
 
-                        e.Graphics.DrawString(
-                            "Total Assessment: " +
-                            Money(receipt.AssessmentTotal),
-                            normalFont, Brushes.Black, x, y);
-                        y += 27;
+                        if (receipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase))
+                        {
+                            e.Graphics.DrawString(
+                                "Cash Received: " +
+                                (receipt.CashTendered.HasValue
+                                    ? Money(receipt.CashTendered.Value)
+                                    : "Not recorded (older payment)"),
+                                normalFont, Brushes.Black, x, y);
+                            y += 27;
+                            e.Graphics.DrawString(
+                                "Change Returned: " +
+                                (receipt.ChangeGiven.HasValue
+                                    ? Money(receipt.ChangeGiven.Value)
+                                    : "Not recorded (older payment)"),
+                                boldFont, Brushes.Black, x, y);
+                            y += 35;
+                        }
 
-                        e.Graphics.DrawString(
-                            "Total Paid After Payment: " +
-                            Money(receipt.PaidAfter),
-                            normalFont, Brushes.Black, x, y);
-                        y += 27;
-
-                        e.Graphics.DrawString(
-                            "Remaining Balance: " +
-                            Money(receipt.BalanceAfter),
-                            boldFont, Brushes.Black, x, y);
-                        y += 45;
+                        // The receipt intentionally does not disclose assessment,
+                        // cumulative paid, or remaining balance values.
 
                         e.Graphics.DrawString(
                             "Recorded by: " + receipt.RecordedBy,

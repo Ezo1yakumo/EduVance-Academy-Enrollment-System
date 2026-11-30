@@ -18,6 +18,7 @@ namespace Login_UI
                 StudentDatabaseMigrations.Apply();
                 SectionCapacityMigrations.Apply();
                 EnrollmentRequirementsMigrations.Apply();
+                PaymentCashMigrations.Apply();
             }
             catch (Exception ex)
             {

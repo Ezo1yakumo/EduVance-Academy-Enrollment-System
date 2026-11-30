@@ -65,6 +65,8 @@ namespace Login_UI
             public string Description;
             public string RecordedBy;
             public decimal Amount;
+            public decimal? CashTendered;
+            public decimal? ChangeGiven;
             public decimal? RemainingBalanceAfter;
             public decimal? AssessmentTotalAtPayment;
             public decimal? TotalPaidAfter;
@@ -617,6 +619,8 @@ namespace Login_UI
                     p.ReceiptDate,
                     p.ReceiptNumber,
                     p.AmountChange,
+                    p.CashTendered,
+                    p.ChangeGiven,
                     p.PaymentMethod,
                     p.ReferenceNumber,
                     p.PaymentDescription,
@@ -740,6 +744,11 @@ namespace Login_UI
                                 Convert.ToDecimal(
                                     reader["AmountChange"]);
 
+                            receipt.CashTendered =
+                                GetMoneyOrNull(reader, "CashTendered");
+                            receipt.ChangeGiven =
+                                GetMoneyOrNull(reader, "ChangeGiven");
+
                             receipt.AssessmentTotalAtPayment =
                                 GetMoneyOrNull(
                                     reader,
@@ -827,7 +836,7 @@ namespace Login_UI
             lblPaymentMethod.Text = "Payment Method: —";
             lblReference.Text = "Reference: —";
             lblAmountPaid.Text = "Amount Paid: —";
-            lblBalance.Text = "Balance After: —";
+            lblBalance.Text = "Change Returned: —";
             lblReceiptHelp.Text =
                 "Receipts come from saved Payment Module records.";
         }
@@ -877,14 +886,12 @@ namespace Login_UI
             lblAmountPaid.Text =
                 "Amount Paid: " + Money(receipt.Amount);
 
-            lblBalance.Text =
-                "Balance After: "
-                + (
-                    receipt.RemainingBalanceAfter.HasValue
-                        ? Money(
-                            receipt.RemainingBalanceAfter.Value)
-                        : "Not recorded"
-                );
+            lblBalance.Text = "Change Returned: " +
+                (receipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase)
+                    ? (receipt.ChangeGiven.HasValue
+                        ? Money(receipt.ChangeGiven.Value)
+                        : "Not recorded (older receipt)")
+                    : "Not applicable");
 
             if (receipt.IsReversed)
             {
@@ -1160,10 +1167,12 @@ namespace Login_UI
                     "Payment Method: "
                     + DisplayOrDash(receipt.Method));
 
-                DrawReceiptText(
-                    e.Graphics, normal, x, width, ref y,
-                    "Reference: "
-                    + DisplayOrDash(receipt.Reference));
+                if (!String.IsNullOrWhiteSpace(receipt.Reference))
+                {
+                    DrawReceiptText(
+                        e.Graphics, normal, x, width, ref y,
+                        "Reference: " + receipt.Reference);
+                }
 
                 DrawReceiptText(
                     e.Graphics, normal, x, width, ref y,
@@ -1175,32 +1184,24 @@ namespace Login_UI
                     "AMOUNT PAID: "
                     + Money(receipt.Amount));
 
-                y += 8;
-                e.Graphics.DrawLine(
-                    divider, x, y, x + width, y);
-                y += 15;
+                if (receipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase))
+                {
+                    DrawReceiptText(
+                        e.Graphics, normal, x, width, ref y,
+                        "Cash Received: " +
+                        (receipt.CashTendered.HasValue
+                            ? Money(receipt.CashTendered.Value)
+                            : "Not recorded (older receipt)"));
+                    DrawReceiptText(
+                        e.Graphics, heading, x, width, ref y,
+                        "Change Returned: " +
+                        (receipt.ChangeGiven.HasValue
+                            ? Money(receipt.ChangeGiven.Value)
+                            : "Not recorded (older receipt)"));
+                }
 
-                DrawReceiptText(
-                    e.Graphics, heading, x, width, ref y,
-                    "BALANCE SUMMARY");
-
-                DrawReceiptText(
-                    e.Graphics, normal, x, width, ref y,
-                    "Total Assessment at Payment: "
-                    + Money(
-                        receipt.AssessmentTotalAtPayment.Value));
-
-                DrawReceiptText(
-                    e.Graphics, normal, x, width, ref y,
-                    "Total Paid After Transaction: "
-                    + Money(receipt.TotalPaidAfter.Value));
-
-                DrawReceiptText(
-                    e.Graphics, heading, x, width, ref y,
-                    "Remaining Balance After Payment: "
-                    + Money(
-                        receipt.RemainingBalanceAfter.Value));
-
+                // The printed receipt never includes outstanding balance,
+                // cumulative payments, or full assessment totals.
                 y += 13;
 
                 DrawReceiptText(
