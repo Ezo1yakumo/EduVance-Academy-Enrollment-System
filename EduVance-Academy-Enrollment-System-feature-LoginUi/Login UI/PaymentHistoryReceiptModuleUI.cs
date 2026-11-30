@@ -67,6 +67,7 @@ namespace Login_UI
             public decimal Amount;
             public decimal? CashTendered;
             public decimal? ChangeGiven;
+            public string FeeAllocation;
             public decimal? RemainingBalanceAfter;
             public decimal? AssessmentTotalAtPayment;
             public decimal? TotalPaidAfter;
@@ -775,6 +776,8 @@ namespace Login_UI
                     }
                 }
 
+                if (receipt != null)
+                    receipt.FeeAllocation = PaymentAllocationService.GetPaymentText(paymentId);
                 selectedReceipt = receipt;
                 ShowReceiptPreview();
                 UpdateActionButtons();
@@ -937,6 +940,8 @@ namespace Login_UI
                 lblReceiptHelp.Text =
                     "Original receipt data — no values can be edited here.";
             }
+            lblReceiptHelp.Text += "  |  Fee allocation: " +
+                (receipt.FeeAllocation ?? "Not recorded").Replace("\n","; ");
         }
 
         private bool RefreshReceiptBeforeOutput(
@@ -1183,6 +1188,10 @@ namespace Login_UI
                     e.Graphics, heading, x, width, ref y,
                     "AMOUNT PAID: "
                     + Money(receipt.Amount));
+
+                foreach (string allocationLine in (receipt.FeeAllocation ?? "").Split('\n'))
+                    DrawReceiptText(e.Graphics, normal, x, width, ref y,
+                        "Applied to: " + allocationLine);
 
                 if (receipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase))
                 {

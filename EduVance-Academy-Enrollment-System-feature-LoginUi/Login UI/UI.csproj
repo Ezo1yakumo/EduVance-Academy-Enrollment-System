@@ -207,6 +207,8 @@
     <Compile Include="LoginUI.Designer.cs">
       <DependentUpon>LoginUI.cs</DependentUpon>
     </Compile>
+    <Compile Include="PaymentAllocationMigrations.cs" />
+    <Compile Include="PaymentAllocationService.cs" />
     <Compile Include="PaymentCashMigrations.cs" />
     <Compile Include="PaymentHistoryReceiptModuleUI.cs">
       <SubType>Form</SubType>
@@ -222,6 +224,9 @@
     </Compile>
     <Compile Include="PaymentModuleUI.Designer.cs">
       <DependentUpon>PaymentModuleUI.cs</DependentUpon>
+    </Compile>
+    <Compile Include="PaymentModuleUI.FeeAllocation.cs">
+      <SubType>Form</SubType>
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -314,6 +319,10 @@
     <ProjectReference Include="..\Model\Model.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="..\DB\09_PaymentAllocation.sql">
+      <Link>DB\09_PaymentAllocation.sql</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\DB\08_CashPayment.sql">
       <Link>DB\08_CashPayment.sql</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
