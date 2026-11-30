@@ -228,11 +228,10 @@ namespace Login_UI
 
             if (child is ReportsModuleUI reports)
             {
-                MessageBox.Show(
-                    "Role: " + EduVanceSession.Role +
-                    "\nUsername: " + EduVanceSession.Username,
-                    "Session Check"
-                );
+                reports.SetUserContext(
+                    EduVanceSession.Role,
+                    EduVanceSession.Username
+                            );
 
                 reports.SetUserContext(
                     EduVanceSession.Role,
