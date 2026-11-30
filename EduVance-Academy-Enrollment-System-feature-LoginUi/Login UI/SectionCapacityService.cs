@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.SqlClient;
 
@@ -185,10 +185,15 @@ END", connection, transaction))
         }
 
         public static void SaveEnrollment(int studentId, string schoolYear, string gradeLevel,
-            int sectionId, DateTime enrollmentDate, string enrollmentType, string enrollmentStatus)
+            int sectionId, DateTime enrollmentDate, string enrollmentType, string enrollmentStatus,
+            bool form127Submitted, bool goodMoralSubmitted, string recordedBy)
         {
             if (studentId <= 0 || sectionId <= 0)
                 throw new ArgumentException("Choose an existing student and an available section.");
+            if (string.Equals(enrollmentStatus, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                (!form127Submitted || !goodMoralSubmitted))
+                throw new InvalidOperationException(
+                    "Both Form 127 and Good Moral Certificate must be submitted before approval.");
 
             using (SqlConnection connection = OpenConnection())
             using (SqlTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable))
@@ -248,15 +253,22 @@ WHERE e.SectionID = @SectionID AND e.SchoolYear = @SchoolYear
 
                     using (SqlCommand insert = new SqlCommand(@"
 INSERT INTO dbo.Enrollments
- (StudentID, SchoolYear, GradeLevel, SectionID, EnrollmentDate, EnrollmentType, EnrollmentStatus)
+ (StudentID, SchoolYear, GradeLevel, SectionID, EnrollmentDate, EnrollmentType,
+  EnrollmentStatus, Form127Submitted, GoodMoralSubmitted, RequirementsUpdatedAt,
+  RequirementsUpdatedBy)
 VALUES
- (@StudentID, @SchoolYear, @GradeLevel, @SectionID, @EnrollmentDate, @EnrollmentType, @EnrollmentStatus);", connection, transaction))
+ (@StudentID, @SchoolYear, @GradeLevel, @SectionID, @EnrollmentDate, @EnrollmentType,
+  @EnrollmentStatus, @Form127, @GoodMoral, SYSUTCDATETIME(), @RecordedBy);", connection, transaction))
                     {
                         insert.Parameters.Add("@StudentID", SqlDbType.Int).Value = studentId;
                         AddKeys(insert, sectionId, schoolYear, gradeLevel);
                         insert.Parameters.Add("@EnrollmentDate", SqlDbType.DateTime).Value = enrollmentDate.Date;
                         insert.Parameters.Add("@EnrollmentType", SqlDbType.NVarChar, 50).Value = enrollmentType;
                         insert.Parameters.Add("@EnrollmentStatus", SqlDbType.NVarChar, 30).Value = enrollmentStatus;
+                        insert.Parameters.Add("@Form127", SqlDbType.Bit).Value = form127Submitted;
+                        insert.Parameters.Add("@GoodMoral", SqlDbType.Bit).Value = goodMoralSubmitted;
+                        insert.Parameters.Add("@RecordedBy", SqlDbType.NVarChar, 50).Value =
+                            string.IsNullOrWhiteSpace(recordedBy) ? (object)DBNull.Value : recordedBy.Trim();
                         insert.ExecuteNonQuery();
                     }
                     transaction.Commit();
