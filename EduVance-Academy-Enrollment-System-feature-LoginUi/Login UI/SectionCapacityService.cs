@@ -193,7 +193,7 @@ END", connection, transaction))
             if (string.Equals(enrollmentStatus, "Approved", StringComparison.OrdinalIgnoreCase) &&
                 (!form127Submitted || !goodMoralSubmitted))
                 throw new InvalidOperationException(
-                    "Both Form 127 and Good Moral Certificate must be submitted before approval.");
+                    "Both Form 137 and Good Moral Certificate must be submitted before approval.");
 
             using (SqlConnection connection = OpenConnection())
             using (SqlTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable))
