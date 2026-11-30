@@ -51,6 +51,11 @@ namespace Login_UI
         {
             InitializeComponent();
 
+            StudentSearchPicker.Attach(cmbStudent);
+            lblSelectStudent.Text = "Search Student";
+            lblSelectStudent.Visible = true;
+
+
             cmbMethod.Items.AddRange(new object[]
             {
                 "Cash",
@@ -61,8 +66,17 @@ namespace Login_UI
             InitializeCashHandling();
             InitializeFeeAllocation();
 
-            cmbStudent.SelectedIndexChanged +=
-                (s, e) => LoadSchoolYears();
+            cmbStudent.SelectedIndexChanged += (s, e) =>
+            {
+                if (cmbStudent.SelectedIndex < 0)
+                {
+                    cmbSchoolYear.SelectedIndex = -1;
+                    ClearAccount();
+                    return;
+                }
+
+                LoadSchoolYears();
+            };
 
             cmbSchoolYear.SelectedIndexChanged +=
                 (s, e) => LoadAccount();
@@ -250,9 +264,7 @@ namespace Login_UI
             {
                 loading = false;
             }
-
-            if (cmbStudent.Items.Count > 0)
-                cmbStudent.SelectedIndex = 0;
+  
         }
 
         private void LoadSchoolYears()
@@ -337,6 +349,18 @@ namespace Login_UI
             txtTotalPaid.Clear();
             txtRemainingBalance.Clear();
             txtCreditBalance.Clear();
+
+
+            txtAmount.Clear();
+            txtCashTendered.Clear();
+            txtReference.Clear();
+            txtDescription.Clear();
+
+            cmbMethod.SelectedIndex = 0;
+            dtpPaymentDate.Value = DateTime.Today;
+
+            RefreshCashChange();
+
 
             ClearReceipt();
 

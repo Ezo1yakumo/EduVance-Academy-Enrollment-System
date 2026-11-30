@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Data;
+using System.Linq;
 using EduVance.BusinessLogic.Repository;
 using EduVance.Models;
 
@@ -23,8 +24,11 @@ namespace EduVance.BusinessLogic.Controller
         {
             if (student == null) throw new ArgumentNullException("student");
             student.FirstName = Trim(student.FirstName);
+            student.MiddleName = Trim(student.MiddleName);
             student.LastName = Trim(student.LastName);
-            student.FullName = (student.FirstName + " " + student.LastName).Trim();
+            student.FullName = String.Join(" ", new[] {
+                student.FirstName, student.MiddleName, student.LastName
+            }.Where(part => part.Length > 0).ToArray());
             student.Gender = Trim(student.Gender);
             student.StreetAddress = Trim(student.StreetAddress);
             student.Barangay = Trim(student.Barangay);

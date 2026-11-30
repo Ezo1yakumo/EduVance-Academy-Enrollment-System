@@ -12,6 +12,9 @@ namespace Login_UI
         {
             InitializeComponent();
 
+
+            PasswordVisibilityToggle.Attach(loginFieldsLayout, txtpassword);
+
             // Maximize login form
             this.WindowState = FormWindowState.Maximized;
             this.StartPosition = FormStartPosition.CenterScreen;

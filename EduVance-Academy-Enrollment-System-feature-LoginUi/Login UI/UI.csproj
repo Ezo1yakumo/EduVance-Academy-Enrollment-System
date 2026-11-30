@@ -207,6 +207,7 @@
     <Compile Include="LoginUI.Designer.cs">
       <DependentUpon>LoginUI.cs</DependentUpon>
     </Compile>
+    <Compile Include="PasswordVisibilityToggle.cs" />
     <Compile Include="PaymentAllocationMigrations.cs" />
     <Compile Include="PaymentAllocationService.cs" />
     <Compile Include="PaymentCashMigrations.cs" />
@@ -248,11 +249,15 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="StudentDatabaseMigrations.cs" />
+    <Compile Include="StudentMiddleNameMigrations.cs" />
     <Compile Include="StudentModuleUI.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="StudentModuleUI.Designer.cs">
       <DependentUpon>StudentModuleUI.cs</DependentUpon>
+    </Compile>
+    <Compile Include="StudentSearchPicker.cs">
+      <SubType>UserControl</SubType>
     </Compile>
     <EmbeddedResource Include="AssessmentModuleUI.resx">
       <DependentUpon>AssessmentModuleUI.cs</DependentUpon>

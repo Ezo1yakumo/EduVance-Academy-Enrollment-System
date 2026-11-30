@@ -31,12 +31,26 @@ namespace Login_UI
         {
             InitializeComponent();
 
+            StudentSearchPicker.Attach(cmbStudent);
+            lblSelectStudent.Text = "Search Enrolled Student";
+            lblSelectStudent.Visible = true;
+
             ResetFeeInputs();
             UpdateTotals();
 
             // Student and school year selection
-            cmbStudent.SelectedIndexChanged +=
-                (s, e) => LoadSchoolYears();
+            cmbStudent.SelectedIndexChanged += (s, e) =>
+            {
+                if (cmbStudent.SelectedIndex < 0)
+                {
+                    cmbSchoolYear.Items.Clear();
+                    ClearStudentDetails();
+                    lblStatus.Text = "Select a student from the search results.";
+                    return;
+                }
+
+                LoadSchoolYears();
+            };
 
             cmbSchoolYear.SelectedIndexChanged +=
                 (s, e) => LoadEnrollment();
