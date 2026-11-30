@@ -44,6 +44,7 @@ namespace Login_UI
             public decimal BalanceAfter;
             public decimal? CashTendered;
             public decimal? ChangeGiven;
+            public string FeeAllocation;
         }
 
         public PaymentModuleUI()
@@ -52,14 +53,13 @@ namespace Login_UI
 
             cmbMethod.Items.AddRange(new object[]
             {
-            "Cash",
-            "GCash"
+                "Cash",
+                "GCash"
             });
 
             cmbMethod.SelectedIndex = 0;
-
-            cmbMethod.SelectedIndex = 0;
             InitializeCashHandling();
+            InitializeFeeAllocation();
 
             cmbStudent.SelectedIndexChanged +=
                 (s, e) => LoadSchoolYears();
@@ -139,6 +139,7 @@ namespace Login_UI
             txtReference.ReadOnly = !canProcess;
             txtDescription.ReadOnly = !canProcess;
             cmbMethod.Enabled = canProcess;
+            if (cmbFeeChoice != null) cmbFeeChoice.Enabled = canProcess;
 
             btnRecord.Enabled =
                 canProcess && assessmentId > 0;
@@ -324,6 +325,8 @@ namespace Login_UI
             totalAssessment = 0m;
             totalPaid = 0m;
             selectedReceipt = null;
+            currentFeeBalances = null;
+            RefreshFeePreview();
 
             txtStudentID.Clear();
             txtStudentName.Clear();
@@ -495,6 +498,7 @@ namespace Login_UI
                         ? "Account is fully paid or has a credit balance."
                         : "Outstanding balance: " + Money(remaining);
 
+                RefreshFeeBalances();
                 LoadPaymentHistory();
                 ApplyPermissions();
             }
@@ -742,6 +746,8 @@ namespace Login_UI
                     ? (decimal?)null
                     : Convert.ToDecimal(row["ChangeGiven"])
             };
+            selectedReceipt.FeeAllocation = PaymentAllocationService.GetPaymentText(
+                Convert.ToInt32(row["PaymentID"]));
 
             txtReceiptNumber.Text = selectedReceipt.Number;
 
@@ -960,7 +966,8 @@ namespace Login_UI
                 (isCash
                     ? "Cash received: " + Money(cashTendered) +
                       "\nChange to return: " + Money(cashChange)
-                    : "Reference: " + reference),
+                    : "Reference: " + reference) +
+                "\nApply to: " + cmbFeeChoice.Text,
                 "Confirm Payment",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
@@ -1009,6 +1016,11 @@ namespace Login_UI
                             return;
                         }
 
+                        // The fee split is validated inside the SAME serializable
+                        // transaction as the payment, preventing concurrent double allocation.
+                        var feeLines = PaymentAllocationService.Plan(
+                            connection, transaction, assessmentId,
+                            amount, SelectedFeeCategory());
                         decimal paidAfter = paid + amount;
                         decimal balanceAfter =
                             assessmentTotal - paidAfter;
@@ -1119,6 +1131,9 @@ namespace Login_UI
                                 command.ExecuteScalar());
                         }
 
+                        PaymentAllocationService.Save(connection,transaction,
+                            newPaymentId,feeLines);
+
                         // Generate unique receipt number
                         // using the saved payment ID.
                         string receiptNumber =
@@ -1161,7 +1176,9 @@ namespace Login_UI
                 txtReference.Clear();
                 txtDescription.Clear();
                 txtCashTendered.Clear();
+                cmbFeeChoice.SelectedIndex = 0;
                 RefreshCashChange();
+                RefreshFeePreview();
 
                 DialogResult print = MessageBox.Show(
                     "Payment recorded successfully!\n\n" +
@@ -1323,6 +1340,7 @@ namespace Login_UI
                                 RemainingBalanceAfter,
                                 ReversesPaymentID
                             )
+                            OUTPUT INSERTED.PaymentID
                             VALUES
                             (
                                 @AssessmentID,
@@ -1339,6 +1357,7 @@ namespace Login_UI
                                 @OriginalPaymentID
                             );";
 
+                        int reversalPaymentId;
                         using (SqlCommand command =
                             new SqlCommand(sql, connection, transaction))
                         {
@@ -1391,8 +1410,11 @@ namespace Login_UI
                                 SqlDbType.Int)
                                 .Value = originalId;
 
-                            command.ExecuteNonQuery();
+                            reversalPaymentId = Convert.ToInt32(command.ExecuteScalar());
                         }
+
+                        PaymentAllocationService.Reverse(connection,transaction,
+                            originalId,reversalPaymentId);
 
                         transaction.Commit();
                     }
@@ -1424,7 +1446,9 @@ namespace Login_UI
             txtReference.Clear();
             txtDescription.Clear();
             txtCashTendered.Clear();
+            if (cmbFeeChoice != null) cmbFeeChoice.SelectedIndex = 0;
             RefreshCashChange();
+            RefreshFeePreview();
 
             dtpPaymentDate.Value = DateTime.Today;
             cmbMethod.SelectedIndex = 0;
@@ -1526,6 +1550,14 @@ namespace Login_UI
                             "Payment Amount: " + Money(receipt.Payment),
                             boldFont, Brushes.Black, x, y);
                         y += 35;
+
+                        // Payment breakdown is printed, but remaining balance stays private.
+                        foreach (string allocationLine in (receipt.FeeAllocation ?? "").Split('\n'))
+                        {
+                            e.Graphics.DrawString("Applied to: " + allocationLine,
+                                normalFont, Brushes.Black, x, y);
+                            y += 27;
+                        }
 
                         if (receipt.Method.Equals("Cash", StringComparison.OrdinalIgnoreCase))
                         {

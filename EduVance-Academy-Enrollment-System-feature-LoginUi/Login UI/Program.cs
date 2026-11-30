@@ -19,6 +19,7 @@ namespace Login_UI
                 SectionCapacityMigrations.Apply();
                 EnrollmentRequirementsMigrations.Apply();
                 PaymentCashMigrations.Apply();
+                PaymentAllocationMigrations.Apply();
             }
             catch (Exception ex)
             {
