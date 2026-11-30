@@ -21,6 +21,7 @@ namespace Login_UI
         private int totalRecords;
         private ReportFilter activeFilter;
         private DataTable pageData;
+        private CheckBox chkIncludeInactiveStudents;
 
         private sealed class SectionOption
         {
@@ -38,6 +39,7 @@ namespace Login_UI
             public string SectionName;
             public int StudentId;
             public string StudentName;
+            public bool IncludeInactiveStudents;
 
             public string Description
             {
@@ -47,7 +49,10 @@ namespace Login_UI
                         (Grade.Length == 0 ? "All" : Grade) +
                         "   |   Section: " + SectionName +
                         (StudentId == 0 ? "" : "   |   ID: " + StudentId) +
-                        (StudentName.Length == 0 ? "" : "   |   Name: " + StudentName);
+                        (StudentName.Length == 0 ? "" : "   |   Name: " + StudentName) +
+                        (Type == "Enrolled Students Report"
+                            ? "   |   Inactive students: " + (IncludeInactiveStudents ? "Included" : "Excluded")
+                            : "");
                 }
             }
         }
@@ -56,6 +61,7 @@ namespace Login_UI
         {
             InitializeComponent();
             ConfigureGrid();
+            ConfigureEnrolledStudentsOption();
 
             btnGenerate.Click += (s, e) => GenerateReport();
             btnClear.Click += (s, e) => ClearFilters();
@@ -76,6 +82,38 @@ namespace Login_UI
             };
 
             ResetResults();
+        }
+
+        private void ConfigureEnrolledStudentsOption()
+        {
+            chkIncludeInactiveStudents = new CheckBox
+            {
+                Name = "chkIncludeInactiveStudents",
+                Text = "Include inactive / deactivated students (historical)",
+                AutoSize = true,
+                Dock = DockStyle.Left,
+                Font = new Font("Segoe UI", 9F),
+                Checked = false,
+                Visible = false
+            };
+
+            filterLayout.RowCount = 5;
+            filterLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 29F));
+            filterLayout.Controls.Add(chkIncludeInactiveStudents, 0, 4);
+            filterLayout.SetColumnSpan(chkIncludeInactiveStudents, 4);
+            rootLayout.RowStyles[1].Height += 29F;
+
+            cmbReportType.SelectedIndexChanged += (s, e) => UpdateEnrolledStudentsOption();
+        }
+
+        private void UpdateEnrolledStudentsOption()
+        {
+            bool enrolledReport = String.Equals(
+                Convert.ToString(cmbReportType.SelectedItem),
+                "Enrolled Students Report", StringComparison.Ordinal);
+
+            chkIncludeInactiveStudents.Visible = enrolledReport;
+            chkIncludeInactiveStudents.Enabled = enrolledReport && CanAccess();
         }
 
         // Call from Dashboard.OpenChildForm<T>() immediately after creating the child.
@@ -150,6 +188,7 @@ namespace Login_UI
             cmbReportType.Items.Clear();
             if (IsAdmin() || IsRegistrar())
             {
+                cmbReportType.Items.Add("Enrolled Students Report");
                 cmbReportType.Items.Add("Student Information Report");
                 cmbReportType.Items.Add("Enrollment Report");
                 cmbReportType.Items.Add("Section Report");
@@ -158,6 +197,7 @@ namespace Login_UI
                 cmbReportType.Items.Add("Payment Report");
             if (cmbReportType.Items.Count > 0) cmbReportType.SelectedIndex = 0;
             initializingFilters = false;
+            UpdateEnrolledStudentsOption();
 
             if (!allowed)
             {
@@ -251,8 +291,7 @@ namespace Login_UI
                             command.Parameters.Add("@Year", SqlDbType.NVarChar, 50).Value = year;
                             using (SqlDataReader reader = command.ExecuteReader())
                                 while (reader.Read())
-                                    cmbSection.Items.Add(new SectionOption
-                                    {
+                                    cmbSection.Items.Add(new SectionOption {
                                         Id = Convert.ToInt32(reader[0]),
                                         Name = Convert.ToString(reader[1])
                                     });
@@ -286,6 +325,7 @@ namespace Login_UI
             if (cmbSection.Items.Count > 0) cmbSection.SelectedIndex = 0;
             txtStudentId.Clear();
             txtStudentName.Clear();
+            chkIncludeInactiveStudents.Checked = false;
             ResetResults();
         }
 
@@ -345,7 +385,9 @@ namespace Login_UI
                 SectionId = section == null ? 0 : section.Id,
                 SectionName = section == null ? "All Sections" : section.Name,
                 StudentId = studentId,
-                StudentName = txtStudentName.Text.Trim()
+                StudentName = txtStudentName.Text.Trim(),
+                IncludeInactiveStudents = type == "Enrolled Students Report" &&
+                    chkIncludeInactiveStudents.Checked
             };
         }
 
@@ -369,6 +411,36 @@ namespace Login_UI
 
         private string BuildCoreQuery(string type)
         {
+            if (type == "Enrolled Students Report")
+            {
+                return @"
+                    SELECT s.StudentID AS [Student ID],
+                           s.FullName AS [Student Name],
+                           e.GradeLevel AS [Grade Level],
+                           COALESCE(sec.SectionName, 'Unassigned') AS [Section],
+                           e.SchoolYear AS [School Year],
+                           e.EnrollmentDate AS [Enrollment Date],
+                           COALESCE(NULLIF(LTRIM(RTRIM(e.EnrollmentStatus)), ''), 'Not recorded') AS [Enrollment Status],
+                           CASE WHEN s.IsActive = 1 THEN 'Active' ELSE 'Inactive' END AS [Student Status]
+                    FROM dbo.Students s
+                    CROSS APPLY
+                    (
+                        SELECT TOP (1) e.EnrollmentID, e.GradeLevel, e.SectionID,
+                               e.SchoolYear, e.EnrollmentDate, e.EnrollmentStatus
+                        FROM dbo.Enrollments e
+                        WHERE e.StudentID = s.StudentID AND e.SchoolYear = @SchoolYear
+                        ORDER BY e.EnrollmentDate DESC, e.EnrollmentID DESC
+                    ) e
+                    LEFT JOIN dbo.Sections sec ON sec.SectionID = e.SectionID
+                    WHERE e.SchoolYear = @SchoolYear
+                      AND (@Grade = '' OR e.GradeLevel = @Grade)
+                      AND (@SectionId = 0 OR e.SectionID = @SectionId)
+                      AND (@StudentId = 0 OR s.StudentID = @StudentId)
+                      AND (@StudentName = '' OR s.FullName LIKE '%' + @StudentName + '%')
+                      AND (@IncludeInactiveStudents = 1 OR s.IsActive = 1)
+                      AND UPPER(LTRIM(RTRIM(COALESCE(e.EnrollmentStatus, ''))))
+                          NOT IN ('REJECTED', 'CANCELLED', 'CANCELED', 'WITHDRAWN', 'DROPPED')";
+            }
             if (type == "Student Information Report")
             {
                 return @"
@@ -460,6 +532,7 @@ namespace Login_UI
 
         private static string OrderBy(string type)
         {
+            if (type == "Enrolled Students Report") return "[Grade Level], [Section], [Student Name], [Student ID]";
             if (type == "Student Information Report") return "[Student Name], [Student ID]";
             if (type == "Enrollment Report") return "[Enrollment Date] DESC, [Enrollment ID] DESC";
             if (type == "Section Report") return "[Grade Level], [Section]";
@@ -473,6 +546,7 @@ namespace Login_UI
             command.Parameters.Add("@SectionId", SqlDbType.Int).Value = filter.SectionId;
             command.Parameters.Add("@StudentId", SqlDbType.Int).Value = filter.StudentId;
             command.Parameters.Add("@StudentName", SqlDbType.NVarChar, 100).Value = filter.StudentName;
+            command.Parameters.Add("@IncludeInactiveStudents", SqlDbType.Bit).Value = filter.IncludeInactiveStudents;
         }
 
         private void LoadPage()

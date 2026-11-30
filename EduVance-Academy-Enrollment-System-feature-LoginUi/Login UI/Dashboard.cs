@@ -226,6 +226,19 @@ namespace Login_UI
 
             T child = new T();
 
+            if (child is ReportsModuleUI reports)
+            {
+                reports.SetUserContext(
+                    EduVanceSession.Role,
+                    EduVanceSession.Username
+                            );
+
+                reports.SetUserContext(
+                    EduVanceSession.Role,
+                    EduVanceSession.Username
+                );
+            }
+
             if (child is PaymentHistoryReceiptModuleUI historyModule)
             {
                 historyModule.SetUserContext(
